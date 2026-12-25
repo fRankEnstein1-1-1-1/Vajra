@@ -1,0 +1,33 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin'
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true;
+    }
+
+    // An authenticated user may read only their own admin marker.
+    // Admin markers must be provisioned manually in the Firebase Console.
+    match /admins/{userId} {
+      allow get: if request.auth != null && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+
+    // Public visitors can only read published products. Admins can manage all products.
+    match /products/{productId} {
+      allow read: if isAdmin() || resource.data.published == true;
+      allow create: if isAdmin()
+        && request.resource.data.productId == productId
+        && request.resource.data.name is string
+        && request.resource.data.category in ['Kurtis', 'Sarees', 'Kids'];
+      allow update: if isAdmin()
+        && request.resource.data.productId == productId
+        && request.resource.data.name is string
+        && request.resource.data.category in ['Kurtis', 'Sarees', 'Kids'];
+      allow delete: if isAdmin();
+    }
+  }
+}
